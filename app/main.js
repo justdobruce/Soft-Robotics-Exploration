@@ -1,8 +1,9 @@
-import { project, lessons, quiz, experiments, roadmap } from '../projects/01-kinematics/content.js';
+import { project, lessons, quiz, experiments } from '../projects/01-kinematics/content.js';
+import { availability, curriculum } from './curriculum.js';
 import { exercises } from '../projects/01-kinematics/exercises.js';
 import { RecordStore, activityPattern, namespace, sharedOrigin, stateFor, dayKey, dayStart, activeSeconds, nextActivity, startStudyClock } from './records.js';
 import { Sync } from './sync.js';
-import { simulatorView } from './simulator.js';
+import { simulatorView, mountTheoryDiagram } from './simulator.js';
 import { codingView } from './coding.js';
 import { backup, journalView } from './journal.js';
 import { icon, escape, progressBar, formatDuration, formatMath, download } from './ui.js';
@@ -84,16 +85,20 @@ const metric = (title, value, subtitle, name, color = '') => `<article class="me
 const doneRow = (title, current, total, name, color = '') => `<div class="progress-row"><span class="tile-icon ${color}">${icon(name,16)}</span>
   <strong>${title}</strong><span>${current} / ${total}</span>${progressBar(current,total,title)}</div>`;
 
-function roadmapItem([id,name,description], state, minimal = false) {
+function roadmapItem(entry, state, minimal = false) {
+  const {id,title,description,content} = entry;
   const current = id === 'p01';
-  const ready = id === 'p02' && state.isComplete;
-  const label = current ? state.isComplete ? '완료' : '학습 가능' : ready ? 'Ready for Development' : '잠금';
+  const completion = new Set(curriculum.filter((item) => stateFor(records.all,item.id).isComplete).map((item) => item.id));
+  const status = availability(entry,completion);
+  const ready = status === 'ready';
+  const open = status === 'available' || status === 'completed';
+  const label = ({available:'학습 가능',completed:'완료',ready:'Ready for Development',locked:content ? '잠금' : '미구현'})[status];
   const date = state.date && current ? dayKey(state.date) + ' 수료' : '';
   return `<div class="road-item ${current ? 'current' : ''}">
     <span class="road-id">${id.slice(1)}</span>
-    <div><strong>${current ? `<a href="#learning">${name}</a>` : name}</strong>
+    <div><strong>${open && content?.href ? `<a href="${content.href}">${title}</a>` : title}</strong>
     <small>${date || (current ? '2-DOF 평면 로봇 팔' : description)}</small></div>
-    <span class="pill ${current || ready ? 'good' : ''}">${current || ready ? '' : icon('lock',12)} ${minimal && ready ? '개발 준비' : label}</span></div>`;
+    <span class="pill ${open || ready ? 'good' : ''}">${open || ready ? '' : icon('lock',12)} ${minimal && ready ? '개발 준비' : label}</span></div>`;
 }
 
 function dashboard() {
@@ -134,8 +139,8 @@ function dashboard() {
     </section>
     <section class="card">
       <div class="section-title"><h2>학습 로드맵</h2><a class="text-link" href="#roadmap">전체 보기</a></div>
-      <p class="muted small">전체 로드맵 ${count}/${roadmap.length} 완료 · 구현된 프로젝트 ${count}/1 완료</p>
-      ${roadmap.slice(0,3).map((item) => roadmapItem(item,state,true)).join('')}
+      <p class="muted small">전체 로드맵 ${count}/${curriculum.length} 완료 · 구현된 프로젝트 ${count}/1 완료</p>
+      ${curriculum.slice(0,3).map((item) => roadmapItem(item,state,true)).join('')}
     </section>
   </div>`};
 }
@@ -143,12 +148,21 @@ function dashboard() {
 function lessonPage(lesson) {
   const complete = stateFor(records.all).complete.has(lesson.id);
   const following = lessons[lessons.findIndex(({id}) => id === lesson.id) + 1];
+  const captions = {
+    dof:'베이스(원점)에서 첫 링크가 회전하고, 팔꿈치에서 둘째 링크가 첫 링크를 기준으로 회전합니다.',
+    fk:'원점에서 팔꿈치까지의 벡터와, 팔꿈치에서 끝점까지의 벡터를 더합니다.',
+    ik:'주황색 목표에서 베이스까지의 거리로 삼각형을 만든 뒤 두 관절각을 계산합니다.',
+    workspace:'안쪽 원은 접힌 길이, 바깥 원은 펴진 길이입니다. 그 사이가 도달 가능한 영역입니다.',
+    singular:'링크가 일직선으로 펴지면 끝점은 순간적으로 링크 길이 방향으로 이동할 수 없습니다.',
+  };
   return {
     html:`<article class="card prose">
       <p class="section-label">이론 학습 · ${escape(lesson.concept)}</p><h2>${escape(lesson.title)}</h2>
       <p class="notice spaced"><strong>학습 목표</strong> · ${escape(lesson.goal)}</p>
       ${lesson.sections.map(([head,body]) => `<section><h3>${escape(head)}</h3><p>${escape(body)}</p></section>`).join('')}
       <div class="math" data-math="${escape(lesson.equation)}">${escape(lesson.equation)}</div>
+      <figure class="theory-figure"><div class="canvas-box"><canvas data-theory-diagram="${lesson.id}" role="img" aria-label="${escape(captions[lesson.id])}"></canvas></div>
+      <figcaption>${escape(captions[lesson.id])}</figcaption></figure>
       <h3>Python으로 읽기</h3><pre>${escape(lesson.code)}</pre>
       <div class="spaced"><h3>이해 확인</h3><p>${escape(lesson.check[0])}</p>
       <details><summary>힌트</summary><p>${escape(lesson.check[1])}</p></details>
@@ -159,6 +173,7 @@ function lessonPage(lesson) {
       <a class="text-link" href="#learning/simulation">시뮬레이터로 확인</a></div>
     </article>`,
     mount(container) {
+      const stopDiagram = mountTheoryDiagram(container);
       const button = container.querySelector('#complete-lesson');
       button.onclick = () => {
         records.add('lesson',{lesson:lesson.id});
@@ -166,6 +181,7 @@ function lessonPage(lesson) {
         button.textContent = '학습 완료';
         updateLearningMarkers();
       };
+      return stopDiagram;
     },
   };
 }
@@ -257,8 +273,8 @@ function roadmapPage() {
   return {
     html: intro('학습 로드맵','로봇의 운동부터 소프트 로보틱스 연구까지 이어지는 학습 과정입니다.') + `
       <div class="cols"><section class="card"><h2>프로젝트</h2>
-      <p class="muted small">전체 ${Number(state.isComplete)}/${roadmap.length} 완료 · 구현 완료 1개</p>
-      ${roadmap.map((item) => roadmapItem(item,state)).join('')}</section>
+      <p class="muted small">전체 ${Number(state.isComplete)}/${curriculum.length} 완료 · 구현 완료 1개</p>
+      ${curriculum.map((item) => roadmapItem(item,state)).join('')}</section>
       <section class="card">
         <h2>다음 프로젝트 설계</h2>
         <p>${state.isComplete ? 'Project 02 개발을 요청할 준비가 되었습니다.' : 'Project 01 수료 후 다음 프로젝트의 개발을 요청할 수 있습니다.'}</p>
@@ -376,13 +392,19 @@ function render(route = location.hash || '#dashboard', focus = false) {
 }
 
 sync.addEventListener('change',updateHeader);
+records.addEventListener('beforelock',() => { cleanup?.(); cleanup = null; });
+for (const transition of ['lock','unlock']) {
+  records.addEventListener(transition,() => {
+    updateHeader();
+    if (currentPage) render(currentRoute);
+  });
+}
 records.addEventListener('storageerror',updateHeader);
 records.addEventListener('change',() => {
   if (renderScheduled) return;
   renderScheduled = true;
   queueMicrotask(() => {
     const state = stateFor(records.all);
-    if (state.isComplete && !state.date) records.add('complete',{});
     renderScheduled = false;
     if (currentPage === 'dashboard' || currentPage === 'roadmap' && state.isComplete && !page.querySelector('input:focus, textarea:focus, select:focus')) render(currentRoute);
     if (currentPage === 'learning') updateLearningMarkers();
@@ -395,8 +417,7 @@ addEventListener('hashchange',() => {
   render(route,true);
   if (activityPattern.test(route)) records.add('visit',{route});
 });
-await records.load();
-if (records.all.length && stateFor(records.all).isComplete && !stateFor(records.all).date) records.add('complete',{});
+if (!sync.enabled) await records.load();
 render();
 if (currentPage === 'learning' && activityPattern.test(currentRoute)) records.add('visit',{route:currentRoute});
 updateHeader();

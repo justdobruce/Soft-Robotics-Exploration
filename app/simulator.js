@@ -263,3 +263,21 @@ export function simulatorView(activeExperiment, records) {
     },
   };
 }
+
+export function mountTheoryDiagram(container) {
+  const canvas = container.querySelector('[data-theory-diagram]');
+  if (!canvas) return;
+  const models = {
+    dof:{q1:55,q2:-35}, fk:{q1:37,q2:58}, ik:{q1:30,q2:55},
+    workspace:{q1:55,q2:-130}, singular:{q1:25,q2:0},
+  };
+  const model = {...defaults,...models[canvas.dataset.theoryDiagram]};
+  const actual = forward(radians(model.q1),radians(model.q2),model.l1,model.l2);
+  [model.x,model.y] = actual.tip;
+  const redraw = () => draw(canvas,model,actual);
+  const resize = new ResizeObserver(redraw);
+  resize.observe(canvas);
+  addEventListener('sretheme',redraw);
+  redraw();
+  return () => { resize.disconnect(); removeEventListener('sretheme',redraw); };
+}

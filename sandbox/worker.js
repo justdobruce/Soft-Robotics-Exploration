@@ -16,22 +16,25 @@
       pending.set(request, {resolve,reject});
       send({kind:'asset', request, name});
     });
-    const safeFetch = async (input) => {
+    const safeFetch = (input) => {
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url, cdn);
       if (url.origin !== new URL(cdn).origin || url.search || url.hash || !/^\/[a-zA-Z0-9._-]+$/.test(url.pathname)) {
         throw new TypeError('Python worker network access is disabled');
       }
       const name = url.pathname.slice(1);
-      const buffer = await asset(name);
       const contentType = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
-      return new Response(buffer, {headers:{'Content-Type':contentType}});
+      return asset(name).then((buffer) => new Response(buffer, {headers:{'Content-Type':contentType}}));
     };
     const loadScript = async (name) => {
       const url = URL.createObjectURL(new Blob([await asset(name)], {type:'text/javascript'}));
       try { importScripts(url); }
       finally { URL.revokeObjectURL(url); }
     };
-    Object.defineProperty(globalThis, 'fetch', {value:safeFetch, writable:false, configurable:false});
+    Object.defineProperties(globalThis, {
+      fetch:{value:safeFetch,writable:false,configurable:false},
+      indexedDB:{value:undefined,writable:false,configurable:false},
+      caches:{value:undefined,writable:false,configurable:false},
+    });
     channel.onmessage = async ({data:job}) => {
       if (job?.kind === 'asset-response') {
         const request = pending.get(job.request);

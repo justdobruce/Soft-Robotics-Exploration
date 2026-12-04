@@ -1,5 +1,6 @@
-import { lessons, experiments } from '../projects/01-kinematics/content.js';
-import { exercises } from '../projects/01-kinematics/exercises.js';
+import { getProject, initialProject } from './curriculum.js';
+
+const {lessons, experiments, exercises} = getProject(initialProject).content;
 
 export const namespace = 'sre-bruce-v1';
 export const sharedOrigin = /(^|\.)github\.io$/i.test(globalThis.location?.hostname || '');
@@ -12,7 +13,8 @@ const idPattern = /^[a-zA-Z0-9-]{12,80}$/;
 const maxDate = () => Date.now() + 86400000;
 
 export function validEvent(event) {
-  if (!event || event.v !== 1 || !idPattern.test(event.id || '') || event.project !== 'p01'
+  const curriculum = event && getProject(event.project);
+  if (!curriculum?.content || event.v !== 1 || !idPattern.test(event.id || '')
     || !types.has(event.type) || !Number.isInteger(event.at) || event.at < 1577836800000 || event.at > maxDate()) return false;
   const d = event.data;
   if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
@@ -47,7 +49,7 @@ function cleanEvent(event) {
     code: ['exercise', 'source', 'parent'], attempt: ['exercise', 'passed', 'total', 'mode', 'revision', 'outcome'],
     time: ['start', 'end'], note: ['text'], complete: [],
   }[event.type];
-  return { id:event.id, v:1, project:'p01', at:event.at, type:event.type,
+  return { id:event.id, v:1, project:event.project, at:event.at, type:event.type,
     data:Object.fromEntries(keys.map((key) => [key, event.data[key]])) };
 }
 
@@ -71,10 +73,12 @@ export class RecordStore extends EventTarget {
   failure = '';
 
   async load() {
-    if (sharedOrigin || !globalThis.indexedDB) return;
+    if (sharedOrigin || !globalThis.indexedDB || this.persistent) return;
     try {
       this.db = await openStore();
       const stored = await this.request('events', 'readonly', (store) => store.getAll());
+      const guest = [...this.events.values()];
+      this.events.clear();
       for (const raw of stored) {
         const event = cleanEvent(raw);
         if (event) this.events.set(event.id, event);
@@ -84,9 +88,23 @@ export class RecordStore extends EventTarget {
         this.channel = new BroadcastChannel(namespace + '-events');
         this.channel.onmessage = ({data}) => this.merge(data, {broadcast:false});
       }
+      this.merge(guest);
+      this.dispatchEvent(new Event('unlock'));
     } catch {
       this.failure = '로컬 저장소에 접근할 수 없습니다.';
     }
+  }
+
+  lock() {
+    if (!this.persistent) return;
+    this.dispatchEvent(new Event('beforelock'));
+    this.channel?.close();
+    this.channel = null;
+    this.db?.close();
+    this.db = null;
+    this.persistent = false;
+    this.events.clear();
+    this.dispatchEvent(new Event('lock'));
   }
 
   request(name, mode, call) {
@@ -110,8 +128,8 @@ export class RecordStore extends EventTarget {
     return [...this.events.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   }
 
-  add(type, data, at = Date.now()) {
-    const event = cleanEvent({id:crypto.randomUUID(), v:1, project:'p01', type, at, data});
+  add(type, data, at = Date.now(), project = initialProject) {
+    const event = cleanEvent({id:crypto.randomUUID(), v:1, project, type, at, data});
     if (!event) throw new Error('Invalid activity record');
     this.merge([event]);
     return event;
@@ -152,31 +170,50 @@ export class RecordStore extends EventTarget {
   }
 }
 
-export function stateFor(events) {
-  const complete = new Set(events.filter((e) => e.type === 'lesson').map((e) => e.data.lesson));
-  const experimentsDone = new Set(events.filter((e) => e.type === 'experiment').map((e) => e.data.experiment));
-  const codeDone = new Set(events.filter((e) => e.type === 'attempt' && e.data.mode === 'test'
-    && e.data.outcome === 'done' && e.data.passed === e.data.total && e.data.total > 0).map((e) => e.data.exercise));
-  const best = Math.max(0, ...events.filter((e) => e.type === 'quiz').map((e) => e.data.score));
-  const total = lessons.length + experiments.length + exercises.length + 1;
-  const units = complete.size + experimentsDone.size + codeDone.size + Number(best >= 80);
+export function stateFor(events, projectId = initialProject) {
+  const content = getProject(projectId)?.content;
+  if (!content) return {isComplete:false};
+  events = events.filter((event) => event.project === projectId);
+  const completedAt = [];
+  const ids = (type, key, passed = () => true) => {
+    const done = new Set();
+    for (const event of events) {
+      const value = event.data[key];
+      if (event.type === type && !done.has(value) && passed(event.data)) {
+        done.add(value);
+        completedAt.push(event.at);
+      }
+    }
+    return done;
+  };
+  const complete = ids('lesson','lesson');
+  const experimentsDone = ids('experiment','experiment');
+  const codeDone = ids('attempt','exercise',(d) => d.mode === 'test' && d.outcome === 'done' && d.passed === d.total);
+  const scores = events.filter((e) => e.type === 'quiz');
+  const best = scores.reduce((score,e) => Math.max(score,e.data.score),0);
+  const passed = scores.find((e) => e.data.score >= content.passScore);
+  if (passed) completedAt.push(passed.at);
+  const total = content.lessons.length + content.experiments.length + content.exercises.length + 1;
+  const units = complete.size + experimentsDone.size + codeDone.size + Number(Boolean(passed));
   return {
     complete, experimentsDone, codeDone, best, units, total, percent: Math.round(units * 100 / total),
     isComplete: units === total,
-    date: units === total ? events.find((e) => e.type === 'complete')?.at : null,
+    date: units === total ? Math.max(...completedAt) : null,
   };
 }
 
 export function nextActivity(events) {
   const state = stateFor(events);
-  const last = events.findLast((e) => e.type === 'visit')?.data.route;
-  if (last) {
-    const id = last.split('/').at(-1);
-    if ((last.includes('/theory/') && lessonIds.includes(id) && !state.complete.has(id))
-      || (last.includes('/simulation/') && experimentIds.includes(id) && !state.experimentsDone.has(id))
-      || (last.includes('/coding/') && exerciseIds.includes(id) && !state.codeDone.has(id))
-      || (last.endsWith('/assessment') && state.best < 80)) return last;
-  }
+  const last = events.findLast((event) => {
+    if (event.type !== 'visit') return false;
+    const {route} = event.data;
+    const id = route.split('/').at(-1);
+    return (route.includes('/theory/') && lessonIds.includes(id) && !state.complete.has(id))
+      || (route.includes('/simulation/') && experimentIds.includes(id) && !state.experimentsDone.has(id))
+      || (route.includes('/coding/') && exerciseIds.includes(id) && !state.codeDone.has(id))
+      || (route.endsWith('/assessment') && state.best < 80);
+  });
+  if (last) return last.data.route;
   const lesson = lessonIds.find((id) => !state.complete.has(id));
   if (lesson) return '#learning/theory/' + lesson;
   const experiment = experimentIds.find((id) => !state.experimentsDone.has(id));

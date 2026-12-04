@@ -19,3 +19,11 @@
 - Added Firebase integration and default-deny rules with owner placeholder. Production Firebase remains disabled. Added independent Pages workflow and a static allowlist packaging step.
 - Checks: JS model/record tests 16/16. Python shared-model tests passed. Local build under the target subpath responds.
 - Next: run full browser and Firestore emulator checks. Recheck external publishing permissions after the repository exists.
+
+## Milestone 4 · Acceptance checks and recovery
+- Browser acceptance (`tests/browser.py`) passed on Chromium at desktop, tablet, and phone viewport sizes. It completed all 13 requirements through the UI, checked live NumPy output and Matplotlib PNG, invalid code feedback, Stop, 12-second termination, opaque worker, blocked network and storage, local restore, light/dark, offline theory, journal views, duplicate import, and two independent browser contexts via backup transfer.
+- Firestore emulator (`tests/firestore-rules.mjs`) passed with the test UID: two allowed contexts, rejected anonymous/other/unverified accounts, immutable IDs, initial history restore, and two independent offline/concurrent code revisions preserved after reconnect. This did not use a real Google login or live backend.
+- JS tests: 16 passed. Python reference: 2 suites passed with 13 shared fixtures. Validated JavaScript syntax and clean Git whitespace checks. Static app served and checked under `/Soft-Robotics-Exploration/`.
+- Added curriculum prerequisite evaluator, theory diagrams, owner-only loading in configured auth mode, and README. Shared GitHub Pages origin is explicitly session-only.
+- External blockers: owner-facing GitHub repository creation returned HTTP 403 for the connected GitHub integration, so no remote push, PR or Pages publication exists. No dedicated Firebase project, Google sign-in configuration or approved dedicated hosting origin is connected. No paid services were activated.
+- Exact next step: after Bruce creates the empty robotics repository and grants the connector access, verify remote identity and push develop, then open a PR. Ask for explicit public-visibility and dedicated-origin approval where needed. Configure a dedicated Spark project and verify Google sign-in and real-session sync before enabling it. No changes are needed in the personal site.

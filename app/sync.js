@@ -11,8 +11,6 @@ const stateTitles = {
 export class Sync extends EventTarget {
   state = sharedOrigin ? 'shared' : 'local';
   user = null;
-  enabled = firebaseSetup.enabled && !sharedOrigin && location.origin === firebaseSetup.siteOrigin
-    && location.protocol === 'https:' && Boolean(firebaseSetup.options?.projectId && firebaseSetup.allowedUid);
   timer = null;
   unsub = null;
   known = new Set();
@@ -20,12 +18,15 @@ export class Sync extends EventTarget {
   retryDelay = 4000;
   detail = '';
 
-  constructor(store) {
+  constructor(store, setup = firebaseSetup) {
     super();
     this.store = store;
+    this.setup = setup;
+    this.enabled = setup.enabled && !sharedOrigin && globalThis.location?.origin === setup.siteOrigin
+      && globalThis.location?.protocol === 'https:' && Boolean(setup.options?.projectId && setup.allowedUid);
     store.addEventListener('change', () => this.schedule());
-    addEventListener('offline', () => this.set('offline'));
-    addEventListener('online', () => {
+    globalThis.addEventListener?.('offline', () => this.set('offline'));
+    globalThis.addEventListener?.('online', () => {
       if (this.user) this.schedule(0);
       else this.set(this.enabled ? 'login' : sharedOrigin ? 'shared' : 'local');
     });
@@ -49,7 +50,7 @@ export class Sync extends EventTarget {
       const [appSDK, authSDK, dbSDK] = await Promise.all([
         import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js'),
       ]);
-      const app = appSDK.initializeApp(firebaseSetup.options, 'soft-robotics-exploration');
+      const app = appSDK.initializeApp(this.setup.options, 'soft-robotics-exploration');
       this.auth = authSDK.getAuth(app);
       this.authSDK = authSDK;
       this.db = dbSDK.getFirestore(app);
@@ -90,8 +91,10 @@ export class Sync extends EventTarget {
     this.user = null;
     this.session = null;
     this.remote = null;
+    this.received = false;
     this.known.clear();
-    if (!user || !user.emailVerified || user.uid !== firebaseSetup.allowedUid) {
+    if (!user || !user.emailVerified || user.uid !== this.setup.allowedUid) {
+      if (this.enabled) this.store.lock();
       if (user) {
         await this.logout();
         this.set('denied');
@@ -99,6 +102,8 @@ export class Sync extends EventTarget {
       return;
     }
     this.user = user;
+    if (this.enabled) await this.store.load();
+    if (connection !== this.epoch) return;
     this.session = {connection, uid:user.uid};
     this.retryDelay = 4000;
     await this.subscribe(connection);
@@ -110,7 +115,7 @@ export class Sync extends EventTarget {
     if (!auth || connection !== this.epoch) return;
     const uid = auth.uid;
     this.set(navigator.onLine ? 'saving' : 'offline');
-    const key = 'sync:' + firebaseSetup.options.projectId + ':' + uid;
+    const key = 'sync:' + this.setup.options.projectId + ':' + uid;
     this.remote = s.collection(this.db, 'profiles', uid, 'events');
     try {
       const cached = await this.store.getMeta(key);
@@ -120,10 +125,12 @@ export class Sync extends EventTarget {
       const makeQuery = () => latest
         ? s.query(this.remote, s.orderBy('receivedAt'), s.startAt(new s.Timestamp(latest.seconds, latest.nanoseconds)))
         : s.query(this.remote, s.orderBy('receivedAt'));
-      const consume = async (snapshot) => {
+      const consume = async (snapshot, initial = false) => {
         if (connection !== this.epoch || snapshot.metadata.fromCache) return;
         const incoming = [];
-        for (const {doc} of snapshot.docChanges()) {
+        const documents = initial ? snapshot.docs : snapshot.docChanges({includeMetadataChanges:true}).map(({doc}) => doc);
+        this.received = true;
+        for (const doc of documents) {
           if (doc.metadata.hasPendingWrites) continue;
           const {event,receivedAt} = doc.data();
           if (!validEvent(event) || doc.id !== event.id || !receivedAt) continue;
@@ -134,7 +141,7 @@ export class Sync extends EventTarget {
             latest = {seconds:receivedAt.seconds,nanoseconds:receivedAt.nanoseconds};
           }
         }
-        if (!incoming.length) return;
+        if (!incoming.length) { this.schedule(800); return; }
         this.store.merge(incoming);
         await this.store.writes;
         if (this.store.failure) { this.set('error', this.store.failure); return; }
@@ -142,7 +149,7 @@ export class Sync extends EventTarget {
         await this.store.setMeta(key, {ids:[...this.known], timestamp:latest});
         if (connection === this.epoch) this.schedule(800);
       };
-      // Advance the listener across consolidated snapshots. Periodic reattachment limits repeat reads.
+      if (navigator.onLine) await consume(await s.getDocsFromServer(makeQuery()),true);
       const watch = () => {
         if (connection !== this.epoch) return;
         this.unsub?.();
@@ -170,7 +177,7 @@ export class Sync extends EventTarget {
 
   async flush() {
     const session = this.session;
-    if (!this.user || !navigator.onLine || !this.remote || this.writing) return;
+    if (!this.user || !navigator.onLine || !this.remote || !this.received || this.writing) return;
     const s = this.dbSDK;
     const remote = this.remote;
     const pending = this.store.all.filter(({id}) => !this.known.has(id)).slice(0,80);

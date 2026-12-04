@@ -79,10 +79,11 @@ export function journalView(records) {
         const events = records.all;
         const [start,end] = timeWindow(day,mode);
         const range = dayEvents(events,start,end);
-        const activities = range.filter((e) => !['time','visit'].includes(e.type) && (e.type !== 'sim' || e.data.sample));
+        const activities = range.filter((e) => !['time','visit','complete'].includes(e.type) && (e.type !== 'sim' || e.data.sample));
         const duration = activeSeconds(range,start,end);
         const before = stateFor(events.filter((e) => e.at < start));
         const after = stateFor(events.filter((e) => e.at < end));
+        if (!before.isComplete && after.isComplete) activities.push({id:'p01-derived-completion',type:'complete',at:after.date,data:{}});
         const viewed = [...new Set(range.filter((e) => e.type === 'visit').map(visitedConcept).filter(Boolean))];
         const assessed = [...new Set(range.filter((e) => e.type === 'attempt' && e.data.mode === 'test' && e.data.total > 0 && e.data.passed === e.data.total).map((e) => labelFor(e.data.exercise)))];
         const quizzes = range.filter((e) => e.type === 'quiz');
