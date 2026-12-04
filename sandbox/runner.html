@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<script>
+(() => {
+  let worker;
+  let connection;
+  addEventListener('message', ({source, data, ports}) => {
+    if (source !== parent || connection || data?.kind !== 'sre-runner' || !ports[0]
+        || typeof data.worker !== 'string' || data.worker.length > 12000) return;
+    connection = ports[0];
+    const channel = new MessageChannel();
+    const url = URL.createObjectURL(new Blob([data.worker], {type:'text/javascript'}));
+    worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onerror = () => connection.postMessage({kind:'fatal', value:'Python 작업을 시작할 수 없습니다.'});
+    connection.onmessage = ({data:message}) => {
+      if (message?.kind === 'stop') {
+        worker.terminate();
+        connection.close();
+      } else if (['job','asset-response'].includes(message?.kind)) {
+        channel.port1.postMessage(message, message.buffer ? [message.buffer] : []);
+      }
+    };
+    channel.port1.onmessage = ({data:message}) => connection.postMessage(message);
+    worker.postMessage(null, [channel.port2]);
+  });
+  addEventListener('pagehide', () => worker?.terminate());
+})();
+</script>
+</html>
