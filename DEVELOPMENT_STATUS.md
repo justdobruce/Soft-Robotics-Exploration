@@ -6,3 +6,31 @@
 - Remote: exact repository lookup returned no accessible match. Authenticated GitHub account is `justdobruce`; GraphQL and REST repository creation failed with integration permission (REST HTTP 403). Local commits remain available.
 - Changed: AGENTS.md and this checkpoint. No personal-site repository or project settings were used.
 - Next: implement and verify Project 01 reference math, lessons and learning interface. Configure Firebase after dedicated account setup and verify before private-data deployment.
+
+## Milestone 2 · Project 01 numerical model and curriculum
+- Added five Korean theory lessons, five assessment questions, three simulation experiments, three coding exercises and final validation. Later projects contain roadmap metadata only.
+- Files: projects/01-kinematics/{content,exercises,model}.js, reference.py, cases.json; tests/model.test.js and tests/test_reference.py.
+- Checked shared values in JavaScript and NumPy across 13 fixtures, including dual branches, near boundaries, no reach, and singularity.
+- Next: package the application shell and verify browser learning, Pyodide, and data handling.
+
+## Milestone 3 · Local platform and execution
+- Added responsive UI, Dashboard, Learning Space, Study Journal, Roadmap and Settings, append-only IndexedDB records, import/export, quiz, simulator, and worker execution.
+- Pyodide/NumPy/Matplotlib are vendored. The opaque sandbox uses CSP to deny network and requests only allowlisted public runtime assets from the parent. Actual browser NumPy and Matplotlib output verified.
+- Added Firebase integration and default-deny rules with owner placeholder. Production Firebase remains disabled. Added independent Pages workflow and a static allowlist packaging step.
+- Checks: JS model/record tests 16/16. Python shared-model tests passed. Local build under the target subpath responds.
+- Next: run full browser and Firestore emulator checks. Recheck external publishing permissions after the repository exists.
+
+## Milestone 4 · Acceptance checks and recovery
+- Browser acceptance (`tests/browser.py`) passed on Chromium at desktop, tablet, and phone viewport sizes. It completed all 13 requirements through the UI, checked live NumPy output and Matplotlib PNG, invalid code feedback, Stop, 12-second termination, opaque worker, blocked network and storage, local restore, light/dark, offline theory, journal views, duplicate import, and two independent browser contexts via backup transfer.
+- Firestore emulator (`tests/firestore-rules.mjs`) passed with the test UID: two allowed contexts, rejected anonymous/other/unverified accounts, immutable IDs, initial history restore, and two independent offline/concurrent code revisions preserved after reconnect. This did not use a real Google login or live backend.
+- JS tests: 16 passed. Python reference: 2 suites passed with 13 shared fixtures. Validated JavaScript syntax and clean Git whitespace checks. Static app served and checked under `/Soft-Robotics-Exploration/`.
+- Added curriculum prerequisite evaluator, theory diagrams, owner-only loading in configured auth mode, and README. Shared GitHub Pages origin is explicitly session-only.
+- External blockers: owner-facing GitHub repository creation returned HTTP 403 for the connected GitHub integration, so no remote push, PR or Pages publication exists. No dedicated Firebase project, Google sign-in configuration or approved dedicated hosting origin is connected. No paid services were activated.
+- Exact next step: after Bruce creates the empty robotics repository and grants the connector access, verify remote identity and push develop, then open a PR. Ask for explicit public-visibility and dedicated-origin approval where needed. Configure a dedicated Spark project and verify Google sign-in and real-session sync before enabling it. No changes are needed in the personal site.
+
+## Milestone 5 · Repository found and Firebase Hosting staging verified
+- GitHub confirmed `justdobruce/Soft-Robotics-Exploration` exists, is public and empty, has default branch name `main`, and has Pages disabled. The authenticated Git push of the initial checkpoint to `main` returned HTTP 403. Environment status confirmed the repository is outside the GitHub App installation's repository selection. No remote refs were changed.
+- Prepared a separate Firebase Hosting package with an initial Google registration page and a subsequent owner-verified release. Production settings and Rules are rendered into an untracked staging directory, with no owner settings included in the Pages package. The private sync site requires explicit approval for the Firebase project's dedicated default `firebaseapp.com` origin.
+- Tests: JavaScript 16/16, Python 3/3. Hosting Emulator served the site and registration page, verified the initial app configuration was disabled, and verified Firestore rules were absent from public files. This was a demo project, with no live account or deployment. The isolated Firebase CLI reported no authenticated account.
+- Next for Pages: after the owner adds this repository to the connector's repository selection, confirm push access and inspect current remote refs. If still empty, retry the initial `main` bootstrap push once, then push `develop`, create a PR, configure Pages to use GitHub Actions, merge the verified code and confirm the deployed subpath returns the correct site.
+- Next for Firebase: after the owner creates a dedicated Spark project, approves its separate origin, and supplies the public Web SDK configuration, obtain authorized administration access for that project. Prepare the initial Hosting deployment and default-deny rules, have the owner log in directly to enroll, then restrict access to the approved UID, redeploy, and test real cross-device sync. Keep private credentials, user records, and the owner UID out of the public repository.

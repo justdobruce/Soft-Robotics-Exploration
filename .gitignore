@@ -6,3 +6,6 @@ test-results/
 *.pyc
 .env*
 .DS_Store
+
+dist/
+firestore-debug.log

@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && uid == request.auth.uid
+        && uid == 'REPLACE_WITH_AUTHORIZED_GOOGLE_UID';
+    }
+    function validEvent(id) {
+      let record = request.resource.data;
+      let event = record.event;
+      return record.keys().hasOnly(['event', 'receivedAt'])
+        && record.receivedAt == request.time
+        && event is map
+        && event.keys().hasOnly(['id', 'v', 'project', 'at', 'type', 'data'])
+        && event.id == id && id.matches('^[a-zA-Z0-9-]{12,80}$')
+        && event.v == 1 && event.project is string && event.project.matches('^p[0-9]{2,}$')
+        && event.at is int && event.at >= 1577836800000
+        && event.at <= request.time.toMillis() + 86400000
+        && event.type in ['visit','lesson','quiz','experiment','sim','code','attempt','time','note','complete']
+        && event.data is map && event.data.size() <= 13
+        && (event.type != 'code' || (event.data.source is string && event.data.source.size() <= 24000))
+        && (event.type != 'note' || (event.data.text is string && event.data.text.size() <= 10000));
+    }
+    match /profiles/{uid}/events/{id} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && validEvent(id);
+      allow update, delete: if false;
+    }
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
