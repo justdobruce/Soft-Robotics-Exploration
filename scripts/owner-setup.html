@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Google 계정 연결 준비 | Soft Robotics Exploration by Bruce</title>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script type="module" src="./owner-setup.js"></script>
+</head>
+<body>
+  <main class="page">
+    <section class="card prose stack">
+      <h1>학습 계정 연결 준비</h1>
+      <p>학습에 사용할 Google 계정으로 로그인하세요. 승인에 사용할 Firebase 사용자 ID를 이 화면에서 확인할 수 있습니다.</p>
+      <div class="actions">
+        <button type="button" id="login" class="btn primary" disabled>Google 로그인</button>
+        <button type="button" id="logout" class="btn secondary" hidden>로그아웃</button>
+      </div>
+      <label id="identity" hidden>Firebase 사용자 ID <input id="uid" readonly></label>
+      <p id="status" class="notice" role="status">계정 설정을 확인하는 중입니다.</p>
+    </section>
+  </main>
+</body>
+</html>

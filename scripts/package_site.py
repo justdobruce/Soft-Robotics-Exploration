@@ -10,7 +10,7 @@ DESTINATION = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "dist
 PUBLIC = ("index.html", "assets", "app", "projects", "sandbox", "firebase/config.js")
 
 
-def build(destination):
+def build(destination, *, firebase_config=None):
     destination.mkdir(parents=True, exist_ok=True)
     fingerprint = sha256()
     files = []
@@ -24,7 +24,8 @@ def build(destination):
             relative = source.relative_to(ROOT)
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            content = source.read_bytes()
+            content = (firebase_config if relative.as_posix() == "firebase/config.js" and firebase_config is not None
+                       else source.read_bytes())
             fingerprint.update(str(relative).encode())
             fingerprint.update(content)
             target.write_bytes(content)
