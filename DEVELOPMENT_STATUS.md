@@ -66,3 +66,8 @@
 - [Firebase site](https://soft-robotics-exploration.firebaseapp.com/) and [owner enrollment](https://soft-robotics-exploration.firebaseapp.com/owner-setup.html) returned HTTPS 200. Public Firestore rules paths returned 404, anonymous Firestore queries returned 403, and the deployed config confirmed no approved UID and disabled sync.
 - Opened Google enrollment and selected the preapproved account. Google displayed its first-login consent for basic profile and email sharing with this app. Asked the owner to complete the sign-in on the enrollment page. This creates only an auth account while the live Firestore Rules continue denying record access.
 - Next: after the owner confirms login, match the verified Google provider record to the approved email, stage the approved UID locally in Cloud Shell, deploy Hosting and the owner-only production rule, verify that the enrollment page is removed, and check authentication and sync. Keep the UID and SDK configuration out of the public repository.
+
+## Milestone 11 · Owner-only sync release deployed
+- Matched the approved Firebase Authentication user with a targeted console search and confirmed Google as the provider. Deployed Hosting and owner-only Firestore Rules to the existing Spark project. No account data was put in Git.
+- Live configuration enables sync for the approved account. The enrollment page returns 404 and anonymous reads of the owner's events return 403. The production settings page loads and opens Google sign-in.
+- Google required a device identity check during the automated sign-in test. Signed-in production sync across devices remains unverified. Use the approved account on the main Firebase site to finish Google's device verification and check sync status.
